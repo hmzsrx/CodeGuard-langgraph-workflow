@@ -15,6 +15,8 @@ if not logger.hasHandlers():
     )
     handler.setFormatter(formatter)
     logger.addHandler(handler)
+    # Prevent duplicate logs if the root logger also has handlers
+    logger.propagate = False
 
 # Set logger level based on an optional environment variable; default to INFO.
 log_level_name = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -63,6 +65,7 @@ except (ValueError, TypeError, OverflowError):
 # Base directory that files are allowed to be read from.
 # Can be overridden with the ALLOWED_ROOT environment variable.
 ALLOWED_ROOT = Path(os.getenv("ALLOWED_ROOT", Path.cwd())).resolve()
+
 
 def _is_within_allowed_root(path: Path) -> bool:
     """Return True if *path* is inside ALLOWED_ROOT after resolution.
@@ -162,6 +165,7 @@ def read_local_file(state: Union[dict, HasFilePath, Any]) -> Dict[str, Any]:
 
     # Expand environment variables and user home.
     expanded = os.path.expandvars(file_path)
+
     # Basic sanity check on length to avoid OSError: [Errno 36] File name too long
     if len(expanded) > 4096:
         logger.error("Expanded file path is excessively long.")
@@ -178,6 +182,11 @@ def read_local_file(state: Union[dict, HasFilePath, Any]) -> Dict[str, Any]:
     except Exception as exc:
         logger.exception("Failed to resolve the provided path.")
         return _error_result(f"Invalid file path: {exc}")
+
+    # Additional length check after resolution (covers very long components).
+    if len(str(path)) > 4096:
+        logger.error("Resolved file path is excessively long.")
+        return _error_result("File path is too long after resolution.")
 
     # Reject any symlink in any component of the path.
     if _has_symlink(path):
